@@ -9,7 +9,7 @@ function fakeCtx() {
   const ctx = {
     on: (event, callback) => { listeners[event] = callback },
     effect: (setup) => { disposers.push(setup()) },
-    logger: { info: vi.fn() },
+    logger: { info: vi.fn(), exporter: vi.fn() },
   }
   return { ctx, listeners, dispose: () => disposers.forEach((d) => d()) }
 }
@@ -291,7 +291,7 @@ describe('llm/stream listener', () => {
     expect(cleaned).toBe(true)
   })
 
-  it('logs queued/dispatched/released with purpose and session tags', async () => {
+  it('logs queued and dispatched only for requests that waited', async () => {
     const { ctx, listener } = setup()
     const a = call(listener, { provider: 'p' })
     const b = call(listener, { provider: 'p', purpose: 'compaction', sessionId: 'session-abcdef1234' })
@@ -303,10 +303,24 @@ describe('llm/stream listener', () => {
     b.finish()
     await b.done
     const lines = ctx.logger.info.mock.calls.map(([line]) => line)
-    expect(lines).toContainEqual(expect.stringMatching(/^llm-gate: p purpose=compaction session=session- queued \(depth 1\)$/))
-    expect(lines).toContainEqual(expect.stringMatching(/^llm-gate: p purpose=compaction session=session- dispatched after \d+ms$/))
-    expect(lines).toContainEqual(expect.stringMatching(/^llm-gate: p released after \d+ms$/))
-    expect(lines.filter((l) => l.includes('queued'))).toHaveLength(1)
+    expect(lines).toEqual([
+      expect.stringMatching(/^llm-gate: p purpose=compaction session=session- queued \(depth 1\)$/),
+      expect.stringMatching(/^llm-gate: p purpose=compaction session=session- dispatched after \d+ms$/),
+    ])
+  })
+
+  it('prints only its own log lines through the exporter', () => {
+    const { ctx } = setup()
+    const [exporter] = ctx.logger.exporter.mock.calls[0]
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      exporter.export({ args: ['llm-gate: p queued (depth 1)'] })
+      exporter.export({ args: ['other-plugin: hello'] })
+      exporter.export({ args: [new Error('not a string')] })
+      expect(log.mock.calls).toEqual([['llm-gate: p queued (depth 1)']])
+    } finally {
+      log.mockRestore()
+    }
   })
 })
 

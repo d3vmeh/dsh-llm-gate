@@ -120,13 +120,22 @@ export function apply(ctx, config = {}) {
     for (const gate of gates.values()) gate.dispose(new GateError('llm-gate disposed', 'GATE_DISPOSED'))
   }, 'llm-gate: reject queued waits')
 
+  // The dsh host keeps plugin logs in memory only; print just this plugin's lines.
+  ctx.logger.exporter({
+    export: (message) => {
+      const line = message.args[0]
+      if (typeof line === 'string' && line.startsWith('llm-gate:')) console.log(line)
+    },
+  })
+
   ctx.on('llm/stream', async function* (options, next) {
     const gate = gates.get(options.provider)
     if (gate === undefined) return yield* next()
 
+    const waits = gate.active >= gate.limit && gate.depth < gate.maxQueued
     const tag = tagOf(options)
     const queuedAt = Date.now()
-    if (gate.active >= gate.limit && gate.depth < gate.maxQueued) ctx.logger.info(`llm-gate: ${tag} queued (depth ${gate.depth + 1})`)
+    if (waits) ctx.logger.info(`llm-gate: ${tag} queued (depth ${gate.depth + 1})`)
 
     let release
     try {
@@ -140,14 +149,12 @@ export function apply(ctx, config = {}) {
       yield finishChunk(options.signal.reason)
       return
     }
+    if (waits) ctx.logger.info(`llm-gate: ${tag} dispatched after ${Date.now() - queuedAt}ms`)
 
-    const startedAt = Date.now()
-    ctx.logger.info(`llm-gate: ${tag} dispatched after ${startedAt - queuedAt}ms`)
     try {
       yield* next()
     } finally {
       release()
-      ctx.logger.info(`llm-gate: ${tag} released after ${Date.now() - startedAt}ms`)
     }
   })
 }
