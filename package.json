@@ -9,8 +9,17 @@
     ".": "./src/index.js",
     "./package.json": "./package.json"
   },
-  "files": ["src"],
-  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "llama.cpp", "concurrency"],
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "llama.cpp",
+    "concurrency"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/d3vmeh/dsh-llm-gate.git"
@@ -23,5 +32,10 @@
   },
   "devDependencies": {
     "vitest": "^4.1.11"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }

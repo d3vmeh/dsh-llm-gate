@@ -1,0 +1,13 @@
+# Bundle layer for dsh-llm-gate: inserts the plugin with no providers gated.
+# Configure it from your profile's cordis.patch.yml with an override row:
+#
+# - id: llm-gate
+#   config:
+#     providers:
+#       llamacpp:
+#         maxConcurrent: 1
+- insert:
+    - id: llm-gate
+      name: dsh-llm-gate
+      config:
+        providers: {}
