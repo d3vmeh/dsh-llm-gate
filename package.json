@@ -1,0 +1,27 @@
+{
+  "name": "dsh-llm-gate",
+  "version": "0.1.0",
+  "description": "Per-provider concurrency gate for DeepSeek Harness LLM requests",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src"],
+  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "llama.cpp", "concurrency"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/d3vmeh/dsh-llm-gate.git"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.11"
+  }
+}
