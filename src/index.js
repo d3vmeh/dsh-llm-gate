@@ -107,7 +107,7 @@ function finishChunk(error) {
 function tagOf(options) {
   let tag = options.provider
   if (options.purpose !== undefined) tag += ` purpose=${options.purpose}`
-  if (options.sessionId !== undefined) tag += ` session=${String(options.sessionId).slice(0, 8)}`
+  if (options.sessionId !== undefined) tag += ` session=${String(options.sessionId).replace(/^session-/, '').slice(0, 8)}`
   return tag
 }
 

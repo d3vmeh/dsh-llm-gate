@@ -304,8 +304,8 @@ describe('llm/stream listener', () => {
     await b.done
     const lines = ctx.logger.info.mock.calls.map(([line]) => line)
     expect(lines).toEqual([
-      expect.stringMatching(/^llm-gate: p purpose=compaction session=session- queued \(depth 1\)$/),
-      expect.stringMatching(/^llm-gate: p purpose=compaction session=session- dispatched after \d+ms$/),
+      expect.stringMatching(/^llm-gate: p purpose=compaction session=abcdef12 queued \(depth 1\)$/),
+      expect.stringMatching(/^llm-gate: p purpose=compaction session=abcdef12 dispatched after \d+ms$/),
     ])
   })
 
