@@ -55,6 +55,7 @@ llm-gate: llamacpp session=a61e6e40 dispatched after 5730ms
 - Waiting time is not counted by the adapter's `streamIdleTimeoutMs` because the adapter is not called until the slot is acquired. You still need `streamIdleTimeoutMs` large enough for your prompt processing time (see the `llm-pi-ai` provider settings).
 - A queued request is cancelled through its abort signal. Dropping the stream without aborting leaves the request queued until a slot frees, at which point it dispatches and is closed immediately.
 - Requires the `llm` service; hooks the `llm/stream` waterfall, so it covers every model request in the host: agents, subagents, compaction, and title generation.
+- dsh 0.2 added `maxActiveSubagents` (dsh-subagent, default 8). It counts live subagents only, refuses new ones instead of queueing them, and does not count the main agent or compaction. It works fine next to this gate, which limits the model requests themselves.
 
 ## License
 
