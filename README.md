@@ -52,6 +52,7 @@ llm-gate: llamacpp session=a61e6e40 dispatched after 5730ms
 ## Notes
 
 - This gate serializes requests so it does not make a single-slot server faster. For parallelizing, give llama.cpp more slots (`--parallel 2 --kv-unified`) and raise `maxConcurrent` to match.
+- The queue is first come, first served, so several busy sessions take turns on one slot. llama.cpp keeps idle conversations in RAM (`--cache-ram`, 8192 MiB by default), which makes switching between them cheap. If that space fills up, a switch can make the model read the whole conversation again. With many or very long sessions and RAM to spare, raise it, for example `--cache-ram 32768`.
 - Waiting time is not counted by the adapter's `streamIdleTimeoutMs` because the adapter is not called until the slot is acquired. You still need `streamIdleTimeoutMs` large enough for your prompt processing time (see the `llm-pi-ai` provider settings).
 - A queued request is cancelled through its abort signal. Dropping the stream without aborting leaves the request queued until a slot frees, at which point it dispatches and is closed immediately.
 - Requires the `llm` service; hooks the `llm/stream` waterfall, so it covers every model request in the host: agents, subagents, compaction, and title generation.
