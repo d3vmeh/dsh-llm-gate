@@ -12,7 +12,9 @@ This plugin holds surplus requests inside dsh instead. A request waits in a FIFO
 dsh plugin --profile web add dsh-llm-gate
 ```
 
-Then configure the providers to gate in `~/.dsh/profiles/web/cordis.patch.yml`:
+In the desktop app, install `dsh-llm-gate` from the Plugins page instead.
+
+Then configure the providers to gate in `~/.dsh/profiles/web/cordis.patch.yml` (`profiles/desktop` for the desktop app). A new file ends with a line that is only `[]`. Replace that line, because dsh won't start if there is anything after it.
 
 ```yaml
 - id: llm-gate
@@ -24,9 +26,9 @@ Then configure the providers to gate in `~/.dsh/profiles/web/cordis.patch.yml`:
         queueTimeoutMs: 3600000
 ```
 
-The provider key is the route name from your `llm-pi-ai.providers` (or other adapter) settings. Providers not listed are not gated. Restart `dsh web` and open a new session.
+The provider key is the route name from your `llm-pi-ai.providers` (or other adapter) settings. Providers not listed are not gated. Restart dsh and open a new session.
 
-Check the composed config with `dsh --profile web --dump-config`.
+Check the composed config with `dsh --profile web --dump-config` (this doesn't work for the desktop profile).
 
 ## Settings
 
@@ -48,6 +50,8 @@ llm-gate: llamacpp session=a61e6e40 dispatched after 5730ms
 ```
 
 `purpose=compaction` or `purpose=session-title` is added for auxiliary requests. Requests that get a slot immediately print nothing.
+
+The desktop app has no terminal. There you can see these lines with `/logs` if you also install [dsh-logbook](https://github.com/d3vmeh/dsh-logbook).
 
 ## Notes
 
