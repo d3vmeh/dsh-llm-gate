@@ -37,8 +37,31 @@ Check the composed config with `dsh --profile web --dump-config` (this doesn't w
 | `maxConcurrent` | yes | Requests allowed in flight to this provider. For llama.cpp, match `--parallel`. |
 | `maxQueued` | no | Requests allowed to wait. Beyond this, a request fails at once with `QUEUE_FULL`. Default: unlimited. |
 | `queueTimeoutMs` | no | Longest a request may wait for a slot before failing with `QUEUE_TIMEOUT`. Default: wait indefinitely. |
+| `finishFirst` | no | Let one conversation finish before the next one starts (see below). Default: `false`. |
+| `maxHoldMs` | no | Only with `finishFirst`: how long a slot is kept for a conversation that isn't sending requests. Default: `30000` (30 seconds). |
 
 Queue failures end the turn with the code shown. They are not retried by `dsh-llm-retry`.
+
+## Let one conversation finish first
+
+By default the queue is first come, first served. If two chats are busy, or a chat has subagents, they take turns after every step. That's fine while your server can keep all of them in its prompt cache. When it can't, every turn means reading a whole conversation again.
+
+If your server doesn't have the memory for a bigger cache, turn on `finishFirst`. I tried it with two subagents reading files on Qwen4-35B, with a llama.cpp cache that was too small for them. The task took 133 seconds instead of 253, and the server read 33,000 tokens instead of 119,000.
+
+```yaml
+- id: llm-gate
+  config:
+    providers:
+      llamacpp:
+        maxConcurrent: 1
+        finishFirst: true
+```
+
+A conversation then keeps its slot until it's done, even while it runs a tool. If it starts subagents, they go first, and then the main chat continues with their results. With one slot they run one after the other. Other chats wait until all of that is done.
+
+This means a quick question in another chat can wait a long time, for example while a chat works towards a goal. If a conversation sends no request for 30 seconds, for example during a slow tool or while it waits for your approval, the next chat gets the slot. You can change that time with `maxHoldMs`. If you also use `queueTimeoutMs` or `maxQueued`, set them high enough, because more requests wait and they wait longer.
+
+With `maxConcurrent: 2`, two chats can each keep a slot. A chat with several subagents can use both.
 
 ## What you will see
 
@@ -56,7 +79,7 @@ The desktop app has no terminal. There you can see these lines with `/logs` if y
 ## Notes
 
 - This gate serializes requests so it does not make a single-slot server faster. For parallelizing, give llama.cpp more slots (`--parallel 2 --kv-unified`) and raise `maxConcurrent` to match.
-- The queue is first come, first served, so several busy sessions take turns on one slot. llama.cpp keeps idle conversations in RAM (`--cache-ram`, 8192 MiB by default), which makes switching between them cheap. If that space fills up, a switch can make the model read the whole conversation again. With many or very long sessions and RAM to spare, raise it, for example `--cache-ram 32768`.
+- llama.cpp keeps idle conversations in RAM (`--cache-ram`, 8192 MiB by default), which makes switching between them cheap until that space fills up. With many or very long sessions and RAM to spare, raise it, for example `--cache-ram 32768`. Without RAM to spare, use `finishFirst`.
 - Waiting time is not counted by the adapter's `streamIdleTimeoutMs` because the adapter is not called until the slot is acquired. You still need `streamIdleTimeoutMs` large enough for your prompt processing time (see the `llm-pi-ai` provider settings).
 - A queued request is cancelled through its abort signal. Dropping the stream without aborting leaves the request queued until a slot frees, at which point it dispatches and is closed immediately.
 - Requires the `llm` service; hooks the `llm/stream` waterfall, so it covers every model request in the host: agents, subagents, compaction, and title generation.
