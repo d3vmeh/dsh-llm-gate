@@ -191,7 +191,7 @@ describe('FinishFirstGate', () => {
       await vi.advanceTimersByTimeAsync(3600000)
       expect(drain.mock.calls.length).toBe(before)
       expect(t.order).toEqual(['M'])
-      t.gate.dispose(new Error('bye')); await tick()
+      t.gate.open(); await tick()
     }
   })
   it('drops a stopped request and moves on', async () => {
@@ -218,9 +218,78 @@ describe('FinishFirstGate', () => {
     expect(vi.getTimerCount()).toBe(0)
     t.ask('O'); await tick()
     expect(vi.getTimerCount()).toBe(1)
-    t.gate.dispose(new Error('bye')); await tick()
+    t.gate.open(); await tick()
     expect(vi.getTimerCount()).toBe(0)
-    expect(t.errors).toEqual(['O bye'])
+    expect(t.order).toEqual(['M', 'O'])
+  })
+  it('applies a lowered maxConcurrent as soon as a slot is not in use, also to a chat that is not done', async () => {
+    const t = setup({ maxConcurrent: 2 })
+    t.ask('A'); t.ask('B'); await tick()
+    await t.end('A')                      // A runs a tool and would get its slot back
+    t.gate.configure({ maxConcurrent: 1 })
+    t.ask('A'); await tick()
+    expect([...t.gate.slots].filter((slot) => slot.busy)).toHaveLength(1)
+    expect(t.order).toEqual(['A', 'B'])
+    await t.end('B'); await t.over('B')
+    expect(t.order).toEqual(['A', 'B', 'A'])
+  })
+  it('with two slots, keeps the one that was used last when the other is about to run out', async () => {
+    // c2's reply ended at 0 s and it sits in a 31 s tool. c1's reply ends at 29 s and c1 is done.
+    const t = setup({ maxConcurrent: 2, maxHoldMs: 30000 })
+    t.running.add('M')
+    t.ask('c1'); t.ask('c2'); await tick()
+    await t.end('c2')
+    await vi.advanceTimersByTimeAsync(29000)
+    await t.end('c1'); await t.idle('c1')
+    t.ask('O'); t.ask('P'); await tick()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(t.order.slice(2)).toEqual(['O'])        // P does not take the slot the family used 2 s ago
+    t.ask('c2'); await tick()
+    expect(t.order.slice(2)).toEqual(['O', 'c2'])
+  })
+  it('keeps one of two slots that were last used at the same moment', async () => {
+    const t = setup({ maxConcurrent: 2, maxHoldMs: 30000 })
+    t.running.add('M')
+    t.ask('c1'); t.ask('c2'); await tick()
+    t.releases.c1(); t.releases.c2(); await tick()   // both replies end in the same instant
+    await t.idle('c1'); await t.idle('c2')
+    t.ask('O'); t.ask('P'); await tick()
+    expect(t.order.slice(2)).toEqual(['O'])
+  })
+  it('gives up the slot of a chat that is done before the slot of one that is working, when maxConcurrent is lowered', async () => {
+    const t = setup({ maxConcurrent: 2, maxHoldMs: 30000 })
+    t.ask('M'); t.ask('O'); await tick()
+    await t.end('M')                                  // M is in a tool
+    await vi.advanceTimersByTimeAsync(5000)
+    await t.end('O'); await t.over('O')               // O is done; its slot is the one used last
+    t.gate.configure({ maxConcurrent: 1, maxHoldMs: 30000 })
+    t.ask('P'); await tick()
+    expect(t.order).toEqual(['M', 'O'])               // P waits: the one slot left is M's
+    t.ask('M'); await tick()
+    expect(t.order).toEqual(['M', 'O', 'M'])
+  })
+  it('leaves no timer behind when the last waiting request gives up', async () => {
+    const t = setup({ maxHoldMs: 30000 })
+    const stop = new AbortController()
+    t.ask('M'); await tick(); await t.end('M')
+    t.ask('O', stop.signal); await tick()
+    expect(vi.getTimerCount()).toBe(1)
+    stop.abort(new Error('stopped')); await tick()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('with two slots, keeps one for a chat whose other slot has gone stale', async () => {
+    // c1 and c2 are subagents of M and each have a slot. c2's reply ended long ago and it sits in a slow tool.
+    const t = setup({ maxConcurrent: 2, maxHoldMs: 30000 })
+    t.running.add('M')
+    t.ask('c1'); t.ask('c2'); await tick()
+    await t.end('c2')
+    await vi.advanceTimersByTimeAsync(25000)
+    await t.end('c1')
+    await vi.advanceTimersByTimeAsync(10000)
+    await t.idle('c1')          // c1 is done, M goes on in a moment: its family used the server 10 s ago
+    t.ask('O'); t.ask('P'); await tick()
+    t.ask('M'); await tick()
+    expect(t.order.slice(2)).toEqual(['O', 'M'])   // one slot went to another chat, the other stayed with M
   })
 })
 
