@@ -1,6 +1,6 @@
 {
   "name": "dsh-llm-gate",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Per-provider concurrency gate for DeepSeek Harness LLM requests",
   "license": "MIT",
   "type": "module",

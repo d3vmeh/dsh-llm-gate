@@ -65,7 +65,7 @@ With `maxConcurrent: 2`, two chats can each keep a slot. A chat with several sub
 
 ## What you will see
 
-The plugin prints a line to the dsh terminal only when a request has to wait:
+The plugin prints a line to the dsh terminal (on stderr) only when a request has to wait:
 
 ```
 llm-gate: llamacpp session=a61e6e40 queued (depth 1)
@@ -81,7 +81,8 @@ The desktop app has no terminal. There you can see these lines with `/logs` if y
 - This gate serializes requests so it does not make a single-slot server faster. For parallelizing, give llama.cpp more slots (`--parallel 2 --kv-unified`) and raise `maxConcurrent` to match.
 - llama.cpp keeps idle conversations in RAM (`--cache-ram`, 8192 MiB by default), which makes switching between them cheap until that space fills up. With many or very long sessions and RAM to spare, raise it, for example `--cache-ram 32768`. Without RAM to spare, use `finishFirst`.
 - Waiting time is not counted by the adapter's `streamIdleTimeoutMs` because the adapter is not called until the slot is acquired. You still need `streamIdleTimeoutMs` large enough for your prompt processing time (see the `llm-pi-ai` provider settings).
-- A queued request is cancelled through its abort signal. Dropping the stream without aborting leaves the request queued until a slot frees, at which point it dispatches and is closed immediately.
+- A queued request is cancelled through its abort signal, which is what dsh does when you stop a turn. A caller that only drops the stream keeps its place in the queue, and its request is still sent when a slot frees.
+- If you change the gate's settings while dsh runs, requests that are waiting or in flight keep their place and the new limits apply from then on. A change of `finishFirst` applies once nothing of that provider is running or waiting. If you take a provider out of the gate, its waiting requests are sent at once.
 - Requires the `llm` service; hooks the `llm/stream` waterfall, so it covers every model request in the host: agents, subagents, compaction, and title generation.
 - dsh 0.2 added `maxActiveSubagents` (dsh-subagent, default 8). It counts live subagents only, refuses new ones instead of queueing them, and does not count the main agent or compaction. It works fine next to this gate, which limits the model requests themselves.
 
